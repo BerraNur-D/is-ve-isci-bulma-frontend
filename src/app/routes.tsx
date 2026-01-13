@@ -13,12 +13,14 @@ import Jobs from "../pages/jobseeker/Jobs";
 import JobDetail from "../pages/jobseeker/JobDetail";
 import MyHub from "../pages/jobseeker/MyHub";
 import JSProfile from "../pages/jobseeker/Profile";
-import Offers from "../pages/jobseeker/Offers";
 
 import DashboardJobs from "../pages/company/DashboardJobs";
+import JobEdit from "../pages/company/JobEdit";
+import OfferEdit from "@/pages/company/OfferEdit";
 import JobCreate from "../pages/company/JobCreate";
 import ApplicationsOffers from "../pages/company/ApplicationsOffers";
-import OfferCreate from "../pages/company/OfferCreate";
+import OfferCreateForm from "../pages/company/OfferCreateForm";
+import OfferSelectJobseeker from "@/pages/company/OfferSelectJobseeker";
 import CProfile from "../pages/company/Profile";
 import JobApplications from "../pages/company/JobApplications";
 
@@ -43,8 +45,7 @@ export const router = createBrowserRouter([
           { path: "jobs", element: <Jobs /> },
           { path: "jobs/:id", element: <JobDetail /> },
           { path: "my", element: <MyHub /> },
-          { path: "profile", element: <JSProfile /> },
-          { path: "offers", element: <Offers /> }
+          { path: "profile", element: <JSProfile /> }
         ],
       },
     ],
@@ -59,9 +60,12 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DashboardJobs /> },
           { path: "jobs", element: <DashboardJobs /> },
+          { path: "jobs/:jobId", element: <JobEdit /> },
+          { path: "offers/:id", element: <OfferEdit /> },
           { path: "jobs/:jobId/applications", element: <JobApplications /> },
           { path: "jobs/new", element: <JobCreate /> },
-          { path: "offers/new", element: <OfferCreate /> },
+          { path: "offers/select", element: <OfferSelectJobseeker /> },
+          { path: "offers/create/:jobseekerId", element: <OfferCreateForm /> },
           { path: "applications-offers", element: <ApplicationsOffers /> },
           { path: "profile", element: <CProfile /> },
         ],
