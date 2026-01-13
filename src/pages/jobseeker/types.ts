@@ -19,8 +19,6 @@ export type Application = {
   updated_at?: string | null;
   viewed_at?: string | null;
   rejection_reason?: string | null;
-
-  // join'den gelenler
   title?: string;
   company_name?: string;
 };
@@ -35,8 +33,6 @@ export type Offer = {
   created_at: string;
   updated_at?: string | null;
   expires_at?: string | null;
-
-  // join'den gelenler (senin backend dönüyor)
   job_title?: string;
   company_name?: string;
 };

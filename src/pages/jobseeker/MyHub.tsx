@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
-import { EmptyState, ErrorBanner, Pill } from "@app/components/ui/State"
+import { EmptyState, ErrorBanner, Pill } from "@app/components/ui/State";
 import { CardSkeleton } from "@app/components/ui/Skeleton";
+import { motion, AnimatePresence } from "framer-motion";
 
 type Application = {
   id: number;
@@ -12,25 +13,29 @@ type Application = {
   viewed_at?: string | null;
   rejection_reason?: string | null;
 
-  title: string; // job title (backend join)
-  company_name: string; // backend join
+  title: string;
+  company_name: string;
 };
 
 type Offer = {
   id: number;
   status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
+  title: string;
   description?: string | null;
   offered_salary?: number | null;
+  employment_type?: string | null;
+  work_model?: string | null;
+  expires_at?: string | null;
   created_at: string;
   updated_at?: string | null;
-
-  job_title: string;
   company_name: string;
+  logo_url?: string | null;
+  rejection_reason?: string | null;
 };
 
 type Tab = "applications" | "offers";
 
-export default function My() {
+export default function MyHub() {
   const [tab, setTab] = useState<Tab>("applications");
 
   const [loading, setLoading] = useState(true);
@@ -41,6 +46,9 @@ export default function My() {
 
   const [openId, setOpenId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+
+  const [rejectingId, setRejectingId] = useState<number | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const unreadOfferCount = useMemo(
     () => offers.filter((o) => o.status === "Pending").length,
@@ -74,7 +82,6 @@ export default function My() {
     setError("");
     try {
       await api.put(`/jobseeker/application/withdraw/${applicationId}`);
-      // UX: listeden kaybolsun
       setApplications((prev) => prev.filter((a) => a.id !== applicationId));
       if (openId === applicationId) setOpenId(null);
     } catch {
@@ -84,14 +91,35 @@ export default function My() {
     }
   };
 
-  const respondOffer = async (offerId: number, status: "Accepted" | "Rejected") => {
+  const respondOffer = async (
+    offerId: number,
+    status: "Accepted" | "Rejected",
+    rejection_reason?: string
+  ) => {
     setBusyId(offerId);
     setError("");
     try {
-      await api.put(`/jobseeker/offer/${offerId}/status`, { status });
-      setOffers((prev) => prev.map((o) => (o.id === offerId ? { ...o, status } : o)));
-    } catch {
-      setError("Teklif yanıtlanamadı.");
+      await api.put(`/jobseeker/offer/${offerId}/status`, {
+        status,
+        rejection_reason: status === "Rejected" ? rejection_reason : undefined,
+      });
+
+      setOffers((prev) =>
+        prev.map((o) =>
+          o.id === offerId
+            ? {
+                ...o,
+                status,
+                rejection_reason:
+                  status === "Rejected"
+                    ? (rejection_reason ?? "").trim()
+                    : null,
+              }
+            : o
+        )
+      );
+    } catch (e: any) {
+      setError(e?.response?.data?.message || "Teklif yanıtlanamadı.");
     } finally {
       setBusyId(null);
     }
@@ -101,25 +129,27 @@ export default function My() {
     tab === "applications" ? applications.length === 0 : offers.length === 0;
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="max-w-5xl mx-auto px-4">
+      {/* Header */}
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">Başvurularım / Tekliflerim</h1>
-          <p className="text-sm text-gray-600 mt-1">
-            Durumları buradan takip edebilirsin.
-          </p>
+          <h1 className="mt-3 text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
+            Başvurularım / Tekliflerim
+          </h1>
         </div>
 
-        <button
+        <motion.button
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.98 }}
           onClick={loadAll}
-          className="h-10 px-4 rounded-xl border bg-white hover:bg-gray-50 text-sm"
+          className="h-10 px-4 rounded-2xl bg-white/80 ring-1 ring-slate-200/70
+                     hover:bg-white hover:ring-slate-300 transition text-sm font-semibold text-slate-700"
         >
           Yenile
-        </button>
+        </motion.button>
       </div>
 
-      {/* Tabs */}
-      <div className="mt-5 bg-white border rounded-2xl p-2 inline-flex">
+      <div className="mt-5 inline-flex rounded-2xl bg-white/80 backdrop-blur ring-1 ring-slate-200/70 p-1">
         <TabButton
           active={tab === "applications"}
           onClick={() => {
@@ -139,7 +169,7 @@ export default function My() {
         >
           Tekliflerim
           {unreadOfferCount > 0 && (
-            <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+            <span className="ml-2 text-xs font-bold px-2 py-0.5 rounded-full bg-green-500/10 text-green-700 ring-1 ring-green-500/15">
               {unreadOfferCount}
             </span>
           )}
@@ -148,11 +178,14 @@ export default function My() {
 
       {error && (
         <div className="mt-4">
-          <ErrorBanner message={error} actionText="Tekrar dene" onAction={loadAll} />
+          <ErrorBanner
+            message={error}
+            actionText="Tekrar dene"
+            onAction={loadAll}
+          />
         </div>
       )}
 
-      {/* Content */}
       <div className="mt-4">
         {loading ? (
           <div className="space-y-3">
@@ -162,156 +195,325 @@ export default function My() {
           </div>
         ) : activeListEmpty ? (
           <EmptyState
-            title={tab === "applications" ? "Henüz başvuru yok" : "Henüz teklif yok"}
+            title={
+              tab === "applications" ? "Henüz başvuru yok" : "Henüz teklif yok"
+            }
             description="Yeni hareket oldukça burada görünecek."
           />
         ) : tab === "applications" ? (
           <div className="space-y-3">
             {applications.map((a) => (
-              <div key={a.id} className="bg-white border rounded-2xl p-5">
+              <ItemShell key={a.id}>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-gray-900">{a.title}</div>
-                    <div className="text-sm text-gray-600 mt-1">
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-slate-900 truncate">
+                      {a.title}
+                    </div>
+                    <div className="text-sm text-slate-600 mt-1 truncate">
                       {a.company_name}
                     </div>
+
                     <div className="mt-2 flex flex-wrap gap-2">
                       <StatusBadge status={a.status} />
                       <Pill>{timeAgoTR(a.created_at)}</Pill>
-                      <Pill>{a.viewed_at ? "Görüntülendi" : "Görüntülenmedi"}</Pill>
+                      <Pill>
+                        {a.viewed_at ? "Görüntülendi" : "Görüntülenmedi"}
+                      </Pill>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {a.status === "Pending" && (
-                      <button
+                      <motion.button
+                        whileHover={{ y: -1 }}
+                        whileTap={{ scale: 0.98 }}
                         disabled={busyId === a.id}
                         onClick={() => withdrawApplication(a.id)}
-                        className="h-10 px-4 rounded-xl border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
+                        className="h-10 px-4 rounded-2xl bg-white/80 ring-1 ring-slate-200/70
+                                   hover:bg-white hover:ring-slate-300 transition text-sm font-semibold text-slate-700
+                                   disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {busyId === a.id ? "Geri çekiliyor…" : "Geri Çek"}
-                      </button>
+                      </motion.button>
                     )}
 
-                    <button
+                    <motion.button
+                      whileHover={{ y: -1 }}
+                      whileTap={{ scale: 0.98 }}
                       onClick={() => setOpenId(openId === a.id ? null : a.id)}
-                      className="h-10 px-4 rounded-xl bg-indigo-600 text-white text-sm"
+                      className={`h-10 px-4 rounded-2xl text-sm font-semibold text-white shadow-sm transition
+                        ${
+                          openId === a.id
+                            ? "bg-slate-800 hover:bg-slate-900"
+                            : "bg-gradient-to-r from-blue-500 to-rose-500 hover:shadow-md"
+                        }`}
                     >
                       {openId === a.id ? "Detayı Gizle" : "Detayı Göster"}
-                    </button>
+                    </motion.button>
                   </div>
                 </div>
 
-                {openId === a.id && (
-                  <div className="mt-4 border-t pt-3 text-sm text-gray-700 space-y-2">
-                    <div>
-                      <strong>Durum:</strong>{" "}
-                      {a.status === "Pending"
-                        ? "Beklemede"
-                        : a.status === "Accepted"
-                        ? "Kabul"
-                        : "Red"}
-                    </div>
+                <AnimatePresence initial={false}>
+                  {openId === a.id && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, y: -6 }}
+                      animate={{ opacity: 1, height: "auto", y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -6 }}
+                      transition={{ duration: 0.18 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-4 border-t border-slate-200/70 pt-3 text-sm text-slate-700 space-y-2">
+                        <div>
+                          <strong>Durum:</strong>{" "}
+                          {a.status === "Pending"
+                            ? "Beklemede"
+                            : a.status === "Accepted"
+                            ? "Kabul"
+                            : "Red"}
+                        </div>
 
-                    {a.rejection_reason && (
-                      <div>
-                        <strong>Red sebebi:</strong> {a.rejection_reason}
+                        {a.rejection_reason && (
+                          <div>
+                            <strong>Red sebebi:</strong> {a.rejection_reason}
+                          </div>
+                        )}
+
+                        <div className="text-xs text-slate-500">
+                          Oluşturulma:{" "}
+                          {new Date(a.created_at).toLocaleString("tr-TR")}
+                          {a.updated_at ? (
+                            <>
+                              {" "}
+                              • Güncelleme:{" "}
+                              {new Date(a.updated_at).toLocaleString("tr-TR")}
+                            </>
+                          ) : null}
+                          {a.viewed_at ? (
+                            <>
+                              {" "}
+                              • Görüntülenme:{" "}
+                              {new Date(a.viewed_at).toLocaleString("tr-TR")}
+                            </>
+                          ) : null}
+                        </div>
                       </div>
-                    )}
-
-                    <div className="text-xs text-gray-500">
-                      Oluşturulma: {new Date(a.created_at).toLocaleString("tr-TR")}
-                      {a.updated_at ? (
-                        <> • Güncelleme: {new Date(a.updated_at).toLocaleString("tr-TR")}</>
-                      ) : null}
-                      {a.viewed_at ? (
-                        <> • Görüntülenme: {new Date(a.viewed_at).toLocaleString("tr-TR")}</>
-                      ) : null}
-                    </div>
-                  </div>
-                )}
-              </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </ItemShell>
             ))}
           </div>
         ) : (
           <div className="space-y-3">
             {offers.map((o) => (
-              <div key={o.id} className="bg-white border rounded-2xl p-5">
+              <ItemShell key={o.id}>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="font-semibold text-gray-900">{o.job_title}</div>
-                    <div className="text-sm text-gray-600 mt-1">
+                  <div className="min-w-0">
+                    <div className="font-extrabold text-slate-900 truncate">
+                      {o.title}
+                    </div>
+                    <div className="text-sm text-slate-600 mt-1 truncate">
                       {o.company_name}
                     </div>
+
                     <div className="mt-2 flex flex-wrap gap-2">
                       <StatusBadge status={o.status} />
                       <Pill>{timeAgoTR(o.created_at)}</Pill>
+                      {typeof o.offered_salary === "number" && (
+                        <Pill>
+                          {o.offered_salary.toLocaleString("tr-TR")} ₺
+                        </Pill>
+                      )}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     {o.status === "Pending" ? (
                       <>
-                        <button
+                        <motion.button
+                          whileHover={{ y: -1 }}
+                          whileTap={{ scale: 0.98 }}
                           disabled={busyId === o.id}
                           onClick={() => respondOffer(o.id, "Accepted")}
-                          className="h-10 px-4 rounded-xl bg-emerald-500 text-white text-sm disabled:opacity-60"
+                          className="h-10 px-4 rounded-2xl text-sm font-semibold text-white shadow-sm transition
+                                     bg-green-600 hover:bg-green-700 disabled:opacity-60 disabled:cursor-not-allowed"
                         >
                           {busyId === o.id ? "…" : "Kabul Et"}
-                        </button>
-                        <button
+                        </motion.button>
+                        <motion.button
+                          whileHover={{ y: -1 }}
+                          whileTap={{ scale: 0.98 }}
                           disabled={busyId === o.id}
-                          onClick={() => respondOffer(o.id, "Rejected")}
-                          className="h-10 px-4 rounded-xl bg-red-500 text-white text-sm disabled:opacity-60"
+                          onClick={() => {
+                            setRejectingId(o.id);
+                            setRejectReason("");
+                          }}
+                          className="h-10 px-4 rounded-2xl text-sm font-semibold text-white shadow-sm transition
+                                     bg-rose-600 hover:bg-rose-700 disabled:opacity-60 disabled:cursor-not-allowed"
                         >
                           {busyId === o.id ? "…" : "Reddet"}
-                        </button>
+                        </motion.button>
                       </>
                     ) : (
-                      <span className="text-sm text-gray-500">
-                        {o.status === "Accepted" ? "Kabul edildi" : "Reddedildi"}
+                      <span className="text-sm font-semibold text-slate-500">
+                        {o.status === "Accepted"
+                          ? "Kabul edildi"
+                          : "Reddedildi"}
                       </span>
                     )}
 
-                    <button
+                    <motion.button
+                      whileHover={{ y: -1 }}
+                      whileTap={{ scale: 0.98 }}
                       onClick={() => setOpenId(openId === o.id ? null : o.id)}
-                      className="h-10 px-4 rounded-xl border bg-white text-sm hover:bg-gray-50"
+                      className="h-10 px-4 rounded-2xl bg-white/80 ring-1 ring-slate-200/70
+                                 hover:bg-white hover:ring-slate-300 transition text-sm font-semibold text-slate-700"
                     >
                       {openId === o.id ? "Detayı Gizle" : "Detayı Göster"}
-                    </button>
+                    </motion.button>
                   </div>
                 </div>
 
-                {openId === o.id && (
-                  <div className="mt-4 border-t pt-3 text-sm text-gray-700 space-y-2">
-                    {o.description && (
-                      <div>
-                        <strong>Açıklama:</strong> {o.description}
+                <AnimatePresence initial={false}>
+                  {openId === o.id && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0, y: -6 }}
+                      animate={{ opacity: 1, height: "auto", y: 0 }}
+                      exit={{ opacity: 0, height: 0, y: -6 }}
+                      transition={{ duration: 0.18 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-4 border-t border-slate-200/70 pt-3 text-sm text-slate-700 space-y-2">
+                        {o.description && (
+                          <div>
+                            <strong>Açıklama:</strong> {o.description}
+                          </div>
+                        )}
+                        {typeof o.offered_salary === "number" && (
+                          <div>
+                            <strong>Ücret:</strong>{" "}
+                            {o.offered_salary.toLocaleString("tr-TR")} ₺
+                          </div>
+                        )}
+                        {o.employment_type && (
+                          <div>
+                            <strong>İstihdam:</strong> {o.employment_type}
+                          </div>
+                        )}
+                        {o.work_model && (
+                          <div>
+                            <strong>Çalışma:</strong> {o.work_model}
+                          </div>
+                        )}
+                        {o.expires_at && (
+                          <div>
+                            <strong>Son tarih:</strong>{" "}
+                            {new Date(o.expires_at).toLocaleDateString("tr-TR")}
+                          </div>
+                        )}
+                        {o.updated_at && (
+                          <div className="text-xs text-slate-500">
+                            Güncellendi:{" "}
+                            {new Date(o.updated_at).toLocaleString("tr-TR")}
+                          </div>
+                        )}
+                        {o.rejection_reason && (
+                          <div>
+                            <strong>Reddetme sebebin:</strong>{" "}
+                            {o.rejection_reason}
+                          </div>
+                        )}
                       </div>
-                    )}
-                    {typeof o.offered_salary === "number" && (
-                      <div>
-                        <strong>Ücret:</strong>{" "}
-                        {o.offered_salary.toLocaleString("tr-TR")} ₺
-                      </div>
-                    )}
-                    {o.updated_at && (
-                      <div className="text-xs text-gray-500">
-                        Güncellendi: {new Date(o.updated_at).toLocaleString("tr-TR")}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </ItemShell>
             ))}
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {rejectingId && (
+          <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center px-4"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+          >
+            <div
+              className="absolute inset-0 bg-black/40"
+              onClick={() => setRejectingId(null)}
+            />
+
+            <motion.div
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.98 }}
+              className="relative w-full max-w-md rounded-[1.5rem] bg-white ring-1 ring-slate-200/70 shadow-xl p-6"
+            >
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Reddetme Sebebi
+              </h3>
+
+              <textarea
+                className="mt-4 w-full min-h-[110px] rounded-2xl bg-white/80 ring-1 ring-slate-200/70 p-3
+                     focus:outline-none focus:ring-2 focus:ring-rose-400/40"
+                placeholder="Örn: Ücret beklentim bu pozisyon için uygun değil."
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+              />
+
+              <div className="mt-4 flex justify-end gap-2">
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  onClick={() => setRejectingId(null)}
+                  className="h-10 px-4 rounded-2xl bg-white/80 ring-1 ring-slate-200/70
+                       hover:bg-white hover:ring-slate-300 transition text-sm font-semibold text-slate-700"
+                >
+                  Vazgeç
+                </motion.button>
+
+                <motion.button
+                  whileTap={{ scale: 0.98 }}
+                  disabled={!rejectReason.trim()}
+                  onClick={async () => {
+                    const id = rejectingId;
+                    if (!id) return;
+
+                    try {
+                      await respondOffer(id, "Rejected", rejectReason);
+                      setRejectingId(null);
+                    } catch {
+                    }
+                  }}
+                  className="h-10 px-4 rounded-2xl text-sm font-semibold text-white transition
+                       bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Reddet
+                </motion.button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-/* --------- Small UI --------- */
+
+function ItemShell({ children }: { children: React.ReactNode }) {
+  return (
+    <motion.div
+      whileHover={{ y: -2 }}
+      transition={{ duration: 0.15 }}
+      className="rounded-[1.5rem] bg-white/85 backdrop-blur ring-1 ring-slate-200/70 shadow-sm p-5
+                 hover:shadow-md hover:ring-slate-300 transition"
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 function TabButton({
   active,
@@ -323,14 +525,18 @@ function TabButton({
   children: React.ReactNode;
 }) {
   return (
-    <button
+    <motion.button
+      whileTap={{ scale: 0.98 }}
       onClick={onClick}
-      className={`h-10 px-4 rounded-xl text-sm font-medium transition ${
-        active ? "bg-indigo-600 text-white" : "text-gray-700 hover:bg-gray-50"
-      }`}
+      className={`h-10 px-4 rounded-2xl text-sm font-semibold transition flex items-center
+        ${
+          active
+            ? "text-white bg-gradient-to-r from-blue-500 to-rose-500 shadow-sm"
+            : "text-slate-700 hover:bg-slate-50"
+        }`}
     >
       {children}
-    </button>
+    </motion.button>
   );
 }
 
@@ -340,17 +546,25 @@ function StatusBadge({
   status: "Pending" | "Accepted" | "Rejected" | "Withdrawn";
 }) {
   const map: Record<string, string> = {
-    Pending: "bg-yellow-100 text-yellow-700",
-    Accepted: "bg-emerald-100 text-emerald-700",
-    Rejected: "bg-red-100 text-red-700",
-    Withdrawn: "bg-gray-100 text-gray-600",
+    Pending: "bg-amber-500/10 text-amber-700 ring-amber-500/15",
+    Accepted: "bg-green-500/10 text-green-700 ring-green-500/15",
+    Rejected: "bg-rose-500/10 text-rose-700 ring-rose-500/15",
+    Withdrawn: "bg-slate-500/10 text-slate-700 ring-slate-500/15",
   };
 
   const label =
-    status === "Pending" ? "Beklemede" : status === "Accepted" ? "Kabul" : status === "Rejected" ? "Red" : "Geri çekildi";
+    status === "Pending"
+      ? "Beklemede"
+      : status === "Accepted"
+      ? "Kabul"
+      : status === "Rejected"
+      ? "Red"
+      : "Geri çekildi";
 
   return (
-    <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${map[status]}`}>
+    <span
+      className={`text-xs font-bold px-3 py-1 rounded-full ring-1 ${map[status]}`}
+    >
       {label}
     </span>
   );

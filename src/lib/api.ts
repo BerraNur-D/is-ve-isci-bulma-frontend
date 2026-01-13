@@ -18,21 +18,17 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// 401 -> token temizle -> login'e yönlendir
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error?.response?.status;
 
     if (status === 401) {
-      // tokenı temizle
-      storage.clearToken?.(); // varsa
-      // yoksa fallback:
+      storage.clearToken?.(); 
       try {
         localStorage.removeItem("token");
       } catch {}
 
-      // login sayfasında değilsek yönlendir
       if (window.location.pathname !== "/login") {
         window.location.href = "/login";
       }
